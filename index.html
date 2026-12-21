@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>🎄 聖誕大富翁 3D｜版本選擇</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Fredoka:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --crimson: #dc2626;
+      --crimson-dark: #991b1b;
+      --pine: #15803d;
+      --pine-dark: #14532d;
+      --gold: #f59e0b;
+      --gold-dark: #b45309;
+      --sky: #0284c7;
+      --sky-dark: #075985;
+      --ink: #2b1d14;
+      --soft: #6b5344;
+      --card: rgba(255, 252, 245, 0.95);
+      --line: #ead9c5;
+      --font-ui: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      --font-en: 'Fredoka', 'Noto Sans TC', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: var(--font-ui);
+      color: var(--ink);
+      min-height: 100dvh;
+      background:
+        radial-gradient(circle at 12% 14%, rgba(255, 255, 255, 0.72) 0%, transparent 32%),
+        radial-gradient(circle at 88% 18%, rgba(254, 240, 138, 0.55) 0%, transparent 30%),
+        radial-gradient(circle at 82% 88%, rgba(187, 247, 208, 0.55) 0%, transparent 36%),
+        linear-gradient(155deg, #bae6fd 0%, #e0f2fe 42%, #fef9c3 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 18px 34px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Decorative subtle snow dots */
+    .snow-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        radial-gradient(4px 4px at 8% 22%, rgba(255, 255, 255, 0.9) 50%, transparent 51%),
+        radial-gradient(6px 6px at 24% 12%, rgba(255, 255, 255, 0.75) 50%, transparent 51%),
+        radial-gradient(5px 5px at 76% 14%, rgba(255, 255, 255, 0.85) 50%, transparent 51%),
+        radial-gradient(4px 4px at 91% 32%, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+        radial-gradient(5px 5px at 14% 78%, rgba(255, 255, 255, 0.85) 50%, transparent 51%),
+        radial-gradient(6px 6px at 86% 74%, rgba(255, 255, 255, 0.8) 50%, transparent 51%);
+      z-index: 0;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .hero {
+      text-align: center;
+      background: var(--card);
+      border: 4px solid #ffffff;
+      border-top: 10px solid var(--crimson);
+      border-radius: 30px;
+      padding: 24px 22px 20px;
+      box-shadow: 0 18px 42px rgba(15, 55, 92, 0.14);
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: #fef3c7;
+      border: 2px solid #fcd34d;
+      color: #92400e;
+      font-size: 13px;
+      font-weight: 900;
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      font-size: clamp(28px, 5vw, 44px);
+      font-weight: 900;
+      color: var(--crimson-dark);
+      letter-spacing: 1px;
+      text-shadow: 0 3px 0 #fde68a;
+      margin-bottom: 8px;
+    }
+
+    .hero p {
+      font-size: clamp(14.5px, 2vw, 17px);
+      font-weight: 700;
+      color: var(--soft);
+      line-height: 1.6;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .game-card {
+      background: var(--card);
+      border: 4px solid #ffffff;
+      border-radius: 28px;
+      padding: 22px 22px 20px;
+      box-shadow: 0 16px 36px rgba(15, 55, 92, 0.13);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .game-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 22px 44px rgba(15, 55, 92, 0.18);
+    }
+
+    .game-card:active {
+      transform: translateY(0);
+    }
+
+    .game-card.en { border-top: 10px solid var(--sky); }
+    .game-card.zm { border-top: 10px solid var(--pine); }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .card-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      flex-shrink: 0;
+    }
+
+    .game-card.en .card-icon { background: #e0f2fe; border: 2px solid #7dd3fc; }
+    .game-card.zm .card-icon { background: #dcfce7; border: 2px solid #86efac; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 900;
+    }
+
+    .game-card.en .pill { background: #e0f2fe; color: var(--sky-dark); }
+    .game-card.zm .pill { background: #dcfce7; color: var(--pine-dark); }
+
+    .card-title {
+      font-size: clamp(21px, 2.8vw, 26px);
+      font-weight: 900;
+      color: var(--ink);
+      line-height: 1.3;
+    }
+
+    .card-sub {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--soft);
+    }
+
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: #fff9ef;
+      border: 2px solid var(--line);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.45;
+      flex: 1;
+    }
+
+    .feature-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .cta-btn {
+      margin-top: 4px;
+      width: 100%;
+      min-height: 52px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 17.5px;
+      font-weight: 900;
+      color: #ffffff;
+    }
+
+    .game-card.en .cta-btn {
+      background: linear-gradient(180deg, #38bdf8 0%, var(--sky) 100%);
+      box-shadow: 0 5px 0 var(--sky-dark);
+    }
+
+    .game-card.zm .cta-btn {
+      background: linear-gradient(180deg, #22c55e 0%, var(--pine) 100%);
+      box-shadow: 0 5px 0 var(--pine-dark);
+    }
+
+    .rules-strip {
+      background: var(--card);
+      border: 3px solid #ffffff;
+      border-radius: 24px;
+      padding: 16px 20px;
+      box-shadow: 0 12px 28px rgba(15, 55, 92, 0.1);
+    }
+
+    .rules-strip h2 {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--crimson-dark);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .rules-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .rule-chip {
+      padding: 7px 13px;
+      border-radius: 14px;
+      background: #fff7ed;
+      border: 1.5px solid #fed7aa;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #7c2d12;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: #475569;
+      margin-top: 2px;
+    }
+
+    @media (max-width: 760px) {
+      .cards-grid { grid-template-columns: 1fr; }
+      body { padding: 16px 14px 26px; }
+      .hero { padding: 18px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="snow-layer" aria-hidden="true"></div>
+  <main class="container">
+    <section class="hero">
+      <div class="hero-badge">🎁 3D 平板互動課堂桌遊・2～6 人對戰</div>
+      <h1>🎄 聖誕大富翁 3D</h1>
+      <p>選擇下方任一版本即可直接開始！支援平板橫向與直向觸控旋轉 3D 聖誕村、即時加減分紀錄與頒獎台結算。</p>
+    </section>
+
+    <section class="cards-grid" aria-label="遊戲版本選擇">
+      <a class="game-card en" href="./english.html">
+        <div class="card-top">
+          <div class="card-icon" aria-hidden="true">🔤</div>
+          <span class="pill">英文版・v2</span>
+        </div>
+        <div>
+          <h2 class="card-title">聖誕大富翁｜英文版</h2>
+          <p class="card-sub">康軒小五英文 Unit 3 – Unit 4（含 Review 2）</p>
+        </div>
+        <ul class="feature-list">
+          <li><span>✨</span><span><strong>多元英文題型</strong>：選擇、填空、拼字方塊（限提示 1 字）、句子排序、連連看與唸字挑戰</span></li>
+          <li><span>🔊</span><span><strong>內建英語發音</strong>：單字與句型支援語音朗讀，適合平板課堂互動</span></li>
+          <li><span>⚔️</span><span><strong>豐富特殊格</strong>：單人英語機會卡、聖誕命運卡與雙格對戰 PK</span></li>
+        </ul>
+        <div class="cta-btn">🚀 開始玩英文版 →</div>
+      </a>
+
+      <a class="game-card zm" href="./chinese-math.html">
+        <div class="card-top">
+          <div class="card-icon" aria-hidden="true">📚</div>
+          <span class="pill">國數版・v4（800 題）</span>
+        </div>
+        <div>
+          <h2 class="card-title">聖誕大富翁｜國語 × 數學版</h2>
+          <p class="card-sub">國小 3–6 年級學力檢測題庫（各年級各科 100 題）</p>
+        </div>
+        <ul class="feature-list">
+          <li><span>🎯</span><span><strong>自選年級範圍</strong>：支援「全部 800 題」或單選 3、4、5、6 年級（每級 200 題）</span></li>
+          <li><span>🧮</span><span><strong>多元答題介面</strong>：國語含完整短文閱讀與字詞題；數學含選擇、數字／分數鍵盤與官方附圖</span></li>
+          <li><span>⚔️</span><span><strong>五類棋盤格</strong>：國語、數學、機會、命運、對戰自由開關，均勻分散不撞格</span></li>
+        </ul>
+        <div class="cta-btn">🚀 開始玩國語 × 數學版 →</div>
+      </a>
+    </section>
+
+    <section class="rules-strip" aria-label="核心規則速覽">
+      <h2>📜 共同核心規則速覽</h2>
+      <div class="rules-chips">
+        <span class="rule-chip">⭐ 答對 1 題 ＋2 顆星（答錯不扣分）</span>
+        <span class="rule-chip">🎁 第 2 圈起可花 3⭐ 放／疊加禮物</span>
+        <span class="rule-chip">💸 踩他人格依禮物數付過路費（1 禮＝1⭐）</span>
+        <span class="rule-chip">💰 星星不夠可賣自己禮物換回 3⭐</span>
+        <span class="rule-chip">🏆 結算總分＝剩餘星星 ＋ 禮物數 × 5 分</span>
+      </div>
+    </section>
+
+    <footer>🎄 聖誕大富翁 3D 平板互動桌遊 · 建議使用平板橫向或直向全螢幕遊玩</footer>
+  </main>
+</body>
+</html>
