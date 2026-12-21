@@ -2200,8 +2200,9 @@
 
     function createTileTexture(type) {
       const meta = TILE_META[type] || TILE_META['國語'];
-      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
       const ctx = c.getContext('2d');
+      ctx.scale(2, 2);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 256, 256);
       ctx.fillStyle = meta.bg; roundRect(ctx, 8, 8, 240, 240, 28, true, false);
       ctx.save(); roundRect(ctx, 8, 8, 240, 240, 28, false, false); ctx.clip();
@@ -2211,7 +2212,7 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(meta.title, 128, 40);
       drawTileIcon(ctx, meta.icon, 128, 154);
       const tex = new THREE.CanvasTexture(c);
-      tex.anisotropy = 4;
+      tex.anisotropy = Scene3D.renderer ? Math.min(16, Scene3D.renderer.capabilities.getMaxAnisotropy()) : 16;
       return tex;
     }
 
@@ -2260,7 +2261,9 @@
       pips.forEach(([px, py]) => {
         ctx.beginPath(); ctx.fillStyle = num === 1 ? '#dc2626' : '#1f2937'; ctx.arc(px * 192, py * 192, num === 1 ? 23 : 16, 0, Math.PI * 2); ctx.fill();
       });
-      return new THREE.CanvasTexture(c);
+      const dTex = new THREE.CanvasTexture(c);
+      dTex.anisotropy = Scene3D.renderer ? Math.min(16, Scene3D.renderer.capabilities.getMaxAnisotropy()) : 16;
+      return dTex;
     }
 
     function createCountBadgeTexture(count, colorHexStr) {
@@ -2317,7 +2320,7 @@
       try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
       catch (e) { document.getElementById('webglFallback').style.display = 'flex'; return; }
 
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, STATE.highQuality ? 2 : 1));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, STATE.highQuality ? 2.5 : 1.25));
       // LinearEncoding + balanced 0.56/0.58 lighting keeps EVERY hex color deeply saturated without washing out to white!
       renderer.outputEncoding = THREE.LinearEncoding;
       renderer.toneMapping = THREE.NoToneMapping;
@@ -2357,6 +2360,8 @@
 
       resize3DViewport();
       window.addEventListener('resize', resize3DViewport);
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', resize3DViewport);
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize3DViewport).observe(canvas.parentElement);
       bindTouchOrbitControls(canvas);
 
       Scene3D.ready = true;
@@ -2374,6 +2379,7 @@
       if (!Scene3D.renderer || !Scene3D.camera) return;
       const vp = document.getElementById('boardCanvas').parentElement;
       const w = Math.max(240, vp.clientWidth), h = Math.max(220, vp.clientHeight);
+      Scene3D.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, STATE.highQuality ? 2.5 : 1.25));
       Scene3D.renderer.setSize(w, h, false);
       Scene3D.camera.aspect = w / h;
       Scene3D.camera.updateProjectionMatrix();
@@ -2949,7 +2955,7 @@
     function toggleQuality() {
       STATE.highQuality = !STATE.highQuality;
       document.getElementById('btnToggleQuality').textContent = STATE.highQuality ? '✨ 高畫質' : '🔋 省電模式';
-      if (Scene3D.renderer) { Scene3D.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, STATE.highQuality ? 2 : 1)); Scene3D.renderer.shadowMap.enabled = STATE.highQuality; }
+      if (Scene3D.renderer) { Scene3D.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, STATE.highQuality ? 2.5 : 1.25)); Scene3D.renderer.shadowMap.enabled = STATE.highQuality; resize3DViewport(); }
       if (Scene3D.snowPoints) Scene3D.snowPoints.visible = STATE.highQuality;
     }
 
