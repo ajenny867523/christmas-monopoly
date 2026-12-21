@@ -556,10 +556,14 @@
       background: rgba(255,252,245,0.96); border: 3px solid #ffffff; border-radius: 22px;
       padding: 10px 14px; box-shadow: 0 10px 24px rgba(15, 55, 92, 0.12);
     }
-    .stu-team-switch {
-      display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 7px;
+    .stu-team-badge {
+      display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px 5px 7px;
       border-radius: 999px; border: 2.5px solid var(--crimson); background: #fff;
-      font-size: 15.5px; font-weight: 900; color: var(--ink); cursor: pointer;
+      font-size: 15.5px; font-weight: 900; color: var(--ink); white-space: nowrap; flex-shrink: 0;
+    }
+    .stu-sync-btn {
+      padding: 4px 9px; border-radius: 999px; border: 1.5px solid #93c5fd; background: #eff6ff;
+      color: #1d4ed8; font-size: 12.5px; font-weight: 900; cursor: pointer;
     }
     .stu-score-pills { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
     .stu-pill { padding: 4px 10px; border-radius: 999px; font-size: 13.5px; font-weight: 900; background: #fef3c7; border: 1.5px solid #fcd34d; color: #78350f; }
@@ -1143,8 +1147,8 @@
         輪到的那一組可以在平板上擲骰子；走到題目格時，題目與選項會同步出現在平板上，老師也可以隨時在大螢幕上直接控場操作。
       </div>
       <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
-        <button type="button" onclick="closeModal('roomModal')" class="btn-3d btn-crimson" style="padding:10px 26px;min-height:46px;font-size:16px;border-radius:999px;">
-          回到遊戲
+        <button type="button" id="btnRoomConfirmStart" onclick="RoomSync.confirmStartFromModal()" class="btn-3d btn-crimson" style="padding:10px 26px;min-height:46px;font-size:16px;border-radius:999px;">
+          ✅ 確認並開始遊戲
         </button>
         <button type="button" onclick="RoomSync.stopHost()" class="btn-3d btn-cream" style="padding:10px 22px;min-height:46px;font-size:15.5px;border-radius:999px;">
           結束連線
@@ -1157,7 +1161,7 @@
   <div id="studentApp">
     <div class="stu-shell">
       <div id="stuTopBar" class="stu-topbar" style="display:none;">
-        <button type="button" id="stuTeamSwitchBtn" onclick="RoomSync.studentResetTeam()" class="stu-team-switch" title="點此切換隊伍"></button>
+        <div id="stuTeamBadge" class="stu-team-badge"></div>
         <div id="stuScorePills" class="stu-score-pills"></div>
       </div>
       <div id="stuMainCard" class="stu-card">
@@ -3251,13 +3255,14 @@
       document.getElementById('surpriseTargetBox').style.display = 'none';
       document.getElementById('btnConfirmSurprise').style.display = 'inline-flex';
       document.getElementById('surpriseModal').classList.add('open');
+      RoomSync.bumpQid(); RoomSync.scheduleBroadcast();
     }
 
     function confirmSurprise() {
       const card = STATE.pendingSurprise || {}; STATE.pendingSurprise = null; closeModal('surpriseModal');
       if (card.triggerDuel) { openDuelModal(); return; }
       if (card.moveSteps) moveActiveTeamSteps(card.moveSteps, false);
-      else if (card.extraTurn) { STATE.isBusy = false; document.getElementById('btnRollDice').disabled = false; document.getElementById('diceStatusText').textContent = '🎲 再擲一次！'; }
+      else if (card.extraTurn) { STATE.isBusy = false; document.getElementById('btnRollDice').disabled = false; document.getElementById('diceStatusText').textContent = '🎲 再擲一次！'; RoomSync.scheduleBroadcast(); }
       else advanceTurn();
     }
 
@@ -3657,7 +3662,7 @@
       RoomSync.scheduleBroadcast();
     }
 
-    function closeModal(id) { document.getElementById(id).classList.remove('open'); if (id !== 'roomModal') RoomSync.scheduleBroadcast(); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); RoomSync.scheduleBroadcast(); }
     function openRulesModal() { document.getElementById('rulesModal').classList.add('open'); }
 
     function openPodiumModal() {
@@ -3787,8 +3792,12 @@
       // Student-side state
       stuState: null,
       stuTeamId: null,
+      hostPeriodicTimer: null,
       stuLastQid: -1,
       stuSubmittedQid: -1,
+      stuLastRenderedKey: '',
+      stuLastMsgTime: 0,
+      stuVisBound: false,
       stuMathStr: '',
       stuSpellSlots: [],
       stuSpellPool: [],
@@ -3837,12 +3846,19 @@
 
       openHostModal() {
         document.getElementById('roomLocalWarn').style.display = location.protocol === 'file:' ? 'block' : 'none';
+        document.getElementById('roomModal').classList.add('open');
         if (!this.active || this.role !== 'host') {
           this.startHost(0);
         } else {
           this.renderHostModalUI();
+          this.broadcastStateNow();
         }
-        document.getElementById('roomModal').classList.add('open');
+      },
+
+      confirmStartFromModal() {
+        document.getElementById('roomModal').classList.remove('open');
+        this.broadcastStateNow();
+        showToast('🎮 老師已確認！現在輪到的組別可以用平板擲骰子囉！');
       },
 
       startHost(bIdx = 0) {
@@ -3872,8 +3888,9 @@
         const client = mqtt.connect(brokerUrl, {
           clientId: this.clientId + '_h_' + Math.floor(Math.random() * 999),
           clean: true,
+          keepalive: 20,
           connectTimeout: 4500,
-          reconnectPeriod: 2500
+          reconnectPeriod: 2000
         });
         this.client = client;
 
@@ -3912,10 +3929,17 @@
           });
           if (changed) this.renderHostModalUI();
         }, 6000);
+        if (this.hostPeriodicTimer) clearInterval(this.hostPeriodicTimer);
+        this.hostPeriodicTimer = setInterval(() => {
+          if (this.active && this.role === 'host' && this.client && this.client.connected && Object.keys(this.connectedMap).length > 0) {
+            this.broadcastStateNow(true);
+          }
+        }, 4500);
       },
 
       cleanupClientOnly() {
         if (this.pruneTimer) { clearInterval(this.pruneTimer); this.pruneTimer = null; }
+        if (this.hostPeriodicTimer) { clearInterval(this.hostPeriodicTimer); this.hostPeriodicTimer = null; }
         if (this.stuHeartbeat) { clearInterval(this.stuHeartbeat); this.stuHeartbeat = null; }
         if (this.client) {
           try { this.client.end(true); } catch (e) {}
@@ -4062,10 +4086,10 @@
         if (isOpen('surpriseModal')) {
           return {
             type: 'surprise',
-            badge: document.getElementById('sBadge')?.textContent || '',
-            icon: document.getElementById('sIcon')?.textContent || '🎁',
-            title: document.getElementById('sTitle')?.textContent || '',
-            desc: document.getElementById('sDesc')?.textContent || ''
+            badge: document.getElementById('surpriseBadge')?.textContent || '',
+            icon: document.getElementById('surpriseEmoji')?.textContent || '🎁',
+            title: document.getElementById('surpriseTitle')?.textContent || '',
+            desc: document.getElementById('surpriseDesc')?.textContent || ''
           };
         }
         if (isOpen('duelModal')) {
@@ -4078,18 +4102,20 @@
         return null;
       },
 
-      broadcastStateNow() {
+      broadcastStateNow(isHeartbeat = false) {
         if (!this.active || this.role !== 'host' || !this.client || !this.client.connected) return;
         recalculateGiftCounts();
         const modal = this.getActiveModalSnapshot();
+        const roomModalOpen = !!document.getElementById('roomModal')?.classList.contains('open');
         const payload = {
-          seq: ++this.seq,
+          seq: isHeartbeat ? this.seq : ++this.seq,
           room: this.code,
           closed: false,
+          waitingForHost: roomModalOpen,
           gameStarted: STATE.gameStarted,
           isBusy: STATE.isBusy,
           currentTurn: STATE.currentTurn,
-          canRoll: STATE.gameStarted && !STATE.isBusy && !modal,
+          canRoll: !roomModalOpen && STATE.gameStarted && !STATE.isBusy && !modal,
           diceStatus: document.getElementById('diceStatusText')?.textContent || '',
           teams: STATE.teams.map(t => ({
             id: t.id, name: t.name, species: t.species, color: t.color,
@@ -4117,7 +4143,9 @@
             const t = STATE.teams.find(x => x.id === Number(msg.teamId));
             if (t && msg.cmd === 'join') showToast(`📱 ${t.name} 已連線加入！`);
           }
-          if (msg.cmd === 'join') this.broadcastStateNow();
+          if (msg.cmd === 'join' || Number(msg.lastSeq || 0) !== this.seq) {
+            this.broadcastStateNow(msg.cmd === 'ping');
+          }
           return;
         }
         if (msg.cmd === 'leave') {
@@ -4130,8 +4158,8 @@
         const isCurrentTeam = curTeam && Number(msg.teamId) === curTeam.id;
 
         if (msg.cmd === 'roll') {
-          if (isCurrentTeam && STATE.gameStarted && !STATE.isBusy) {
-            closeModal('roomModal');
+          const roomModalOpen = !!document.getElementById('roomModal')?.classList.contains('open');
+          if (!roomModalOpen && isCurrentTeam && STATE.gameStarted && !STATE.isBusy) {
             handleRollDice();
           }
           return;
@@ -4236,8 +4264,9 @@
         const client = mqtt.connect(brokerUrl, {
           clientId: this.clientId + '_s_' + Math.floor(Math.random() * 999),
           clean: true,
+          keepalive: 20,
           connectTimeout: 5500,
-          reconnectPeriod: 2500
+          reconnectPeriod: 2000
         });
         this.client = client;
 
@@ -4269,16 +4298,44 @@
           try {
             const st = JSON.parse(payload.toString());
             gotState = true;
+            this.stuLastMsgTime = Date.now();
             this.stuState = st;
-            this.renderStudentUI();
+            this.renderStudentUI(false);
           } catch (e) {}
         });
 
+        if (this.stuHeartbeat) clearInterval(this.stuHeartbeat);
         this.stuHeartbeat = setInterval(() => {
-          if (this.stuTeamId !== null && this.client && this.client.connected) {
-            this.sendStudentCmd({ cmd: 'ping', teamId: this.stuTeamId });
+          if (!this.client) return;
+          if (!this.client.connected) {
+            try { this.client.reconnect(); } catch (e) {}
+            return;
           }
-        }, 12000);
+          if (this.stuLastMsgTime > 0 && Date.now() - this.stuLastMsgTime > 16000) {
+            // Stale socket watchdog: force refresh request!
+            this.sendStudentCmd({ cmd: 'hello' });
+          }
+          if (this.stuTeamId !== null) {
+            this.sendStudentCmd({ cmd: 'ping', teamId: this.stuTeamId, lastSeq: this.stuState ? (this.stuState.seq || 0) : 0 });
+          }
+        }, 3500);
+
+        if (!this.stuVisBound) {
+          this.stuVisBound = true;
+          const wakeSync = () => {
+            if (this.role !== 'student') return;
+            if (document.visibilityState === 'hidden') return;
+            if (this.client && !this.client.connected) {
+              try { this.client.reconnect(); } catch (e) {}
+            } else {
+              this.sendStudentCmd({ cmd: 'hello' });
+              if (this.stuTeamId !== null) this.sendStudentCmd({ cmd: 'ping', teamId: this.stuTeamId, lastSeq: 0 });
+            }
+          };
+          document.addEventListener('visibilitychange', wakeSync);
+          window.addEventListener('focus', wakeSync);
+          window.addEventListener('online', wakeSync);
+        }
       },
 
       sendStudentCmd(obj) {
@@ -4289,24 +4346,29 @@
       },
 
       studentPickTeam(teamId) {
+        if (this.stuTeamId !== null) return;
         this.stuTeamId = Number(teamId);
         sessionStorage.setItem('xm_team_' + this.code, String(this.stuTeamId));
+        this.stuLastRenderedKey = '';
         this.sendStudentCmd({ cmd: 'join', teamId: this.stuTeamId });
-        this.renderStudentUI();
+        this.renderStudentUI(true);
       },
 
-      studentResetTeam() {
-        this.stuTeamId = null;
-        sessionStorage.removeItem('xm_team_' + this.code);
-        this.sendStudentCmd({ cmd: 'leave' });
-        this.renderStudentUI();
+      studentForceSync() {
+        this.stuLastRenderedKey = '';
+        if (this.client && !this.client.connected) {
+          try { this.client.reconnect(); } catch (e) {}
+        }
+        this.sendStudentCmd({ cmd: 'hello' });
+        if (this.stuTeamId !== null) this.sendStudentCmd({ cmd: 'ping', teamId: this.stuTeamId, lastSeq: 0 });
       },
 
-      renderStudentUI() {
+      renderStudentUI(forceRedraw = false) {
         const st = this.stuState;
         const topBar = document.getElementById('stuTopBar');
         const card = document.getElementById('stuMainCard');
         if (!st || st.closed) {
+          this.stuLastRenderedKey = 'closed';
           topBar.style.display = 'none';
           card.innerHTML = `
             <div style="font-size:24px;font-weight:900;color:var(--crimson-dark);margin-bottom:8px;">📴 老師已結束連線</div>
@@ -4317,6 +4379,9 @@
 
         const myTeam = (st.teams || []).find(t => t.id === this.stuTeamId);
         if (!myTeam) {
+          const pickerKey = 'picker:' + (st.teams || []).map(t => t.id + t.name).join(',');
+          if (!forceRedraw && this.stuLastRenderedKey === pickerKey) return;
+          this.stuLastRenderedKey = pickerKey;
           topBar.style.display = 'none';
           const btns = (st.teams || []).map(t => `
             <button type="button" class="stu-pick-btn" style="border-left-color:${t.color};" onclick="RoomSync.studentPickTeam(${t.id})">
@@ -4324,29 +4389,61 @@
               <span>${t.name}</span>
             </button>
           `).join('');
-          card.style.borderTopColor = '#dc2626';
+          card.style.borderTopColor = '#c9464d';
           card.innerHTML = `
             <div style="font-size:13px;font-weight:900;color:#0369a1;margin-bottom:4px;">房間代碼：${st.room}</div>
             <div style="font-size:26px;font-weight:900;color:var(--crimson-dark);">你們是哪一隊？</div>
+            <div style="font-size:12.5px;font-weight:800;color:var(--soft);margin-top:4px;">⚠️ 選定後即鎖定本組隊伍，請確認後再點擊</div>
             <div class="stu-picker-grid">${btns}</div>
           `;
           return;
         }
 
-        // Top bar
+        // Top bar (locked static team badge + live score pills + manual sync pill)
         topBar.style.display = 'flex';
-        const swBtn = document.getElementById('stuTeamSwitchBtn');
-        swBtn.style.borderColor = myTeam.color;
-        swBtn.innerHTML = `<span style="width:30px;height:30px;">${getTeamAvatarSvg(myTeam.species)}</span><span>${myTeam.name}</span><span style="font-size:11px;color:var(--soft);">切換</span>`;
+        const badgeEl = document.getElementById('stuTeamBadge');
+        if (badgeEl) {
+          badgeEl.style.borderColor = myTeam.color;
+          badgeEl.innerHTML = `<span style="width:28px;height:28px;flex-shrink:0;">${getTeamAvatarSvg(myTeam.species)}</span><span>${myTeam.name}</span>`;
+        }
         document.getElementById('stuScorePills').innerHTML = `
           <span class="stu-pill">⭐ ${myTeam.stars}</span>
           <span class="stu-pill" style="background:#dcfce7;border-color:#86efac;color:#14532d;">🎁 ${myTeam.gifts}</span>
           <span class="stu-pill" style="background:#fee2e2;border-color:#fca5a5;color:#991b1b;">${myTeam.total} 分</span>
+          <button type="button" class="stu-sync-btn" onclick="RoomSync.studentForceSync()" title="同步最新狀態">🔄</button>
         `;
 
         const activeTeam = (st.teams || [])[st.currentTurn];
         const isMyTurn = activeTeam && activeTeam.id === myTeam.id;
         card.style.borderTopColor = myTeam.color;
+
+        // Avoid redundant DOM rebuilds during periodic heartbeats while user is typing/tapping!
+        const m = st.modal;
+        const viewKey = [
+          st.waitingForHost ? 1 : 0,
+          st.gameStarted ? 1 : 0,
+          st.currentTurn,
+          st.canRoll ? 1 : 0,
+          st.diceStatus || '',
+          m ? m.type : 'none',
+          m && m.qid !== undefined ? m.qid : '',
+          m && m.answered ? 1 : 0,
+          m && m.canBuyGift ? 1 : 0,
+          m && m.hintUsed ? 1 : 0,
+          m && m.matchProgress ? m.matchProgress : '',
+          m && m.status ? m.status : ''
+        ].join('|');
+        if (!forceRedraw && this.stuLastRenderedKey === viewKey) return;
+        this.stuLastRenderedKey = viewKey;
+
+        if (st.waitingForHost) {
+          card.innerHTML = `
+            <div style="width:74px;height:74px;margin:0 auto 10px;">${getTeamAvatarSvg(myTeam.species)}</div>
+            <div style="font-size:22px;font-weight:900;color:#2e8555;margin-bottom:6px;">✅ ${myTeam.name} 已連線就位！</div>
+            <p style="font-size:15.5px;font-weight:800;color:var(--soft);line-height:1.55;">⏳ 請看大螢幕，等老師按下「確認並開始遊戲」後即可開始擲骰子！</p>
+          `;
+          return;
+        }
 
         if (st.modal && st.modal.type === 'podium') {
           card.innerHTML = `
@@ -4631,16 +4728,16 @@
         const p = this.stuSpellPool[pIdx]; if (!p || p.used) return;
         const emptyIdx = this.stuSpellSlots.findIndex(s => !s.isSpace && !s.char); if (emptyIdx === -1) return;
         p.used = true; this.stuSpellSlots[emptyIdx].char = p.char; this.stuSpellSlots[emptyIdx].poolIdx = pIdx;
-        this.renderStudentUI();
+        this.renderStudentUI(true);
       },
       stuSpellRemove(sIdx) {
         const s = this.stuSpellSlots[sIdx]; if (!s || !s.char || s.hinted) return;
         if (s.poolIdx >= 0 && this.stuSpellPool[s.poolIdx]) this.stuSpellPool[s.poolIdx].used = false;
-        s.char = ''; s.poolIdx = -1; this.renderStudentUI();
+        s.char = ''; s.poolIdx = -1; this.renderStudentUI(true);
       },
       stuSpellClear() {
         this.stuSpellSlots.forEach(s => { if (!s.isSpace && !s.hinted) { if (s.poolIdx >= 0 && this.stuSpellPool[s.poolIdx]) this.stuSpellPool[s.poolIdx].used = false; s.char = ''; s.poolIdx = -1; } });
-        this.renderStudentUI();
+        this.renderStudentUI(true);
       },
       stuSpellSubmit(teamId, qid) {
         const val = this.stuSpellSlots.map(s => s.isSpace ? ' ' : (s.char || '')).join('').trim();
@@ -4649,25 +4746,25 @@
       },
       stuOrderTap(pIdx) {
         const p = this.stuOrderPool[pIdx]; if (!p || p.used) return;
-        p.used = true; this.stuOrderSlots.push({ word: p.word, poolIdx: pIdx }); this.renderStudentUI();
+        p.used = true; this.stuOrderSlots.push({ word: p.word, poolIdx: pIdx }); this.renderStudentUI(true);
       },
       stuOrderRemove(sIdx) {
         const s = this.stuOrderSlots[sIdx]; if (!s) return;
         if (this.stuOrderPool[s.poolIdx]) this.stuOrderPool[s.poolIdx].used = false;
-        this.stuOrderSlots.splice(sIdx, 1); this.renderStudentUI();
+        this.stuOrderSlots.splice(sIdx, 1); this.renderStudentUI(true);
       },
-      stuOrderClear() { this.stuOrderSlots = []; this.stuOrderPool.forEach(p => { p.used = false; }); this.renderStudentUI(); },
+      stuOrderClear() { this.stuOrderSlots = []; this.stuOrderPool.forEach(p => { p.used = false; }); this.renderStudentUI(true); },
       stuOrderSubmit(teamId, qid) {
         if (this.stuOrderSlots.length !== this.stuOrderPool.length) return;
         this.sendStudentCmd({ cmd: 'answerOrder', teamId, qid, words: this.stuOrderSlots.map(s => s.word) });
       },
-      stuMatchLeft(idx) { this.stuMatchLeftSel = idx; this.renderStudentUI(); },
+      stuMatchLeft(idx) { this.stuMatchLeftSel = idx; this.renderStudentUI(true); },
       stuMatchRight(teamId, qid, rightIdx) {
         if (this.stuMatchLeftSel === null) return;
         const leftIdx = this.stuMatchLeftSel;
         this.stuMatchLeftSel = null;
         this.sendStudentCmd({ cmd: 'answerMatch', teamId, qid, leftIdx, rightIdx });
-        this.renderStudentUI();
+        this.renderStudentUI(true);
       }
     };
     function openRoomModal() { RoomSync.openHostModal(); }

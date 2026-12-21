@@ -8,6 +8,8 @@
 - **🔤 英文版（康軒小五 U3–U4）**：`https://ajenny867523.github.io/christmas-monopoly/english.html`
 - **📚 國語 × 數學版（國小 3–6 年級 800 題）**：`https://ajenny867523.github.io/christmas-monopoly/chinese-math.html`
 
+> 💡 **啟用 GitHub Pages 提醒**：若尚未開啟，請至本專案 **Settings → Pages → Build and deployment → Source** 選擇 **`Deploy from a branch`**，Branch 選 **`main`**、資料夾選 **`/ (root)`** 並按下 **Save**，約 1～2 分鐘後即可透過上方網址遊玩。
+
 ---
 
 ## 📦 收錄版本介紹
